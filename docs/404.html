@@ -22,6 +22,12 @@ a.home{display:inline-block;margin-top:14px;padding:9px 13px;border:1px solid va
   const pages={"chapter-00.html":"tutorial/chapter-00.html","chapter-00-5.html":"tutorial/chapter-00-5.html","chapter-01.html":"tutorial/chapter-01.html","chapter-02.html":"tutorial/chapter-02.html","chapter-03.html":"tutorial/chapter-03.html","chapter-04.html":"tutorial/chapter-04.html","chapter-05.html":"tutorial/chapter-05.html","chapter-06.html":"tutorial/chapter-06.html","chapter-07.html":"tutorial/chapter-07.html","chapter-08.html":"tutorial/chapter-08.html","chapter-09.html":"tutorial/chapter-09.html","chapter-10.html":"tutorial/chapter-10.html","chapter-11.html":"tutorial/chapter-11.html","appendices.html":"tutorial/appendices.html","reference.html":"reference.html","tutorial.html":"tutorial/index.html"};
   const parts=location.pathname.split("/").filter(Boolean);
   const file=parts[parts.length-1]||"";
+  // The published /assets/ directory is not browsable on GitHub Pages.
+  // Send that common test URL straight to the actual mascot image file.
+  if (file === "assets" || location.pathname.endsWith("/assets/")) {
+    location.replace(location.pathname.replace(/assets\/?$/, "assets/mascot.png"));
+    return;
+  }
   const parent=location.pathname.slice(0,location.pathname.lastIndexOf("/")+1);
   const page=pages[file];
   const destination=parent+(page?"?page="+encodeURIComponent(page):"");
