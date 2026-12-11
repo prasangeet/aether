@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171719">
+<title>Page moved · Aether Engine</title>
+<style>
+:root{color-scheme:dark;--bg:#111113;--panel:#19191c;--line:#36363d;--text:#efeff1;--muted:#aaaab2;--red:#ed343d}
+*{box-sizing:border-box;border-radius:0!important}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:15px/1.7 system-ui,sans-serif}
+main{max-width:720px;margin:12vh auto;padding:32px 26px;border-top:3px solid var(--red);background:var(--panel)}
+.kicker{color:#ff626a;font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:34px;line-height:1.15;margin:10px 0}
+p{color:var(--muted)}
+a{color:#ff777e}
+code{color:#ff9297;background:#2c2225;padding:2px 5px}
+a.home{display:inline-block;margin-top:14px;padding:9px 13px;border:1px solid var(--line);text-decoration:none;color:#fff}
+</style>
+<script>
+(function(){
+  const pages={"chapter-00.html":"tutorial/chapter-00.html","chapter-00-5.html":"tutorial/chapter-00-5.html","chapter-01.html":"tutorial/chapter-01.html","chapter-02.html":"tutorial/chapter-02.html","chapter-03.html":"tutorial/chapter-03.html","chapter-04.html":"tutorial/chapter-04.html","chapter-05.html":"tutorial/chapter-05.html","chapter-06.html":"tutorial/chapter-06.html","chapter-07.html":"tutorial/chapter-07.html","chapter-08.html":"tutorial/chapter-08.html","chapter-09.html":"tutorial/chapter-09.html","chapter-10.html":"tutorial/chapter-10.html","chapter-11.html":"tutorial/chapter-11.html","appendices.html":"tutorial/appendices.html","reference.html":"reference.html","tutorial.html":"tutorial/index.html"};
+  const parts=location.pathname.split("/").filter(Boolean);
+  const file=parts[parts.length-1]||"";
+  const parent=location.pathname.slice(0,location.pathname.lastIndexOf("/")+1);
+  const page=pages[file];
+  const destination=parent+(page?"?page="+encodeURIComponent(page):"");
+  if(page){
+    document.addEventListener("DOMContentLoaded",function(){
+      const target=document.getElementById("destination");
+      if(target)target.textContent=destination;
+      setTimeout(function(){location.replace(destination)},120);
+    });
+  }
+})();
+</script>
+</head>
+<body>
+<main>
+<div class="kicker">Aether documentation</div>
+<h1>This documentation page has moved.</h1>
+<p id="detail">Opening the matching page in the documentation app…</p>
+<p>When a chapter link is old, Aether maps it to the current single-page documentation route.</p>
+<a class="home" href="./">Open documentation home</a>
+<script>
+(function(){
+  const pages={"chapter-00.html":"tutorial/chapter-00.html","chapter-00-5.html":"tutorial/chapter-00-5.html","chapter-01.html":"tutorial/chapter-01.html","chapter-02.html":"tutorial/chapter-02.html","chapter-03.html":"tutorial/chapter-03.html","chapter-04.html":"tutorial/chapter-04.html","chapter-05.html":"tutorial/chapter-05.html","chapter-06.html":"tutorial/chapter-06.html","chapter-07.html":"tutorial/chapter-07.html","chapter-08.html":"tutorial/chapter-08.html","chapter-09.html":"tutorial/chapter-09.html","chapter-10.html":"tutorial/chapter-10.html","chapter-11.html":"tutorial/chapter-11.html","appendices.html":"tutorial/appendices.html","reference.html":"reference.html","tutorial.html":"tutorial/index.html"};
+  const parts=location.pathname.split("/").filter(Boolean);
+  const file=parts[parts.length-1]||"";
+  const target=pages[file];
+  const node=document.getElementById("detail");
+  if(target)node.innerHTML='Redirecting to <code>?page='+target.replace(/[&<>"]/g,"")+'</code>…';
+  else node.textContent="The requested page was not found. Open the documentation home to continue.";
+})();
+</script>
+</main>
+</body>
+</html>
