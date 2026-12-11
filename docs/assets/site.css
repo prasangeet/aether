@@ -23,3 +23,36 @@
 .app-shell .page-content{animation:doc-enter .16s ease-out}@keyframes doc-enter{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .app-shell .nav-link.active{font-weight:700}.app-shell .nav-link[hidden],.app-shell .nav-group[hidden]{display:none}.app-shell .breadcrumbs{margin-bottom:25px}
 @media(max-width:760px){.app-shell{grid-template-columns:1fr}.app-shell>.sidebar{position:relative;height:auto;max-height:42vh;overflow-y:auto;border-right:0;border-bottom:1px solid var(--line)}.app-shell .main-area{padding:25px 18px 55px}}
+
+/* Sidebar identity: display only the Aether mascot, without the old wordmark. */
+.sidebar .brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 126px;
+  padding: 12px 8px 20px;
+  margin-bottom: 16px;
+}
+.sidebar .brand img {
+  display: block;
+  width: min(100%, 176px);
+  height: 102px;
+  max-width: 176px;
+  object-fit: contain;
+  object-position: center;
+  flex: 0 0 auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .sidebar .brand {
+    min-height: 92px;
+    padding: 6px 8px 14px;
+  }
+  .sidebar .brand img {
+    width: min(100%, 136px);
+    height: 76px;
+    max-width: 136px;
+  }
+}
