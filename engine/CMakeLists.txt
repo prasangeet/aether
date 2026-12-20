@@ -25,6 +25,7 @@ add_library(AetherEngine STATIC
     src/Renderer/PrimitiveGenerator.cpp
     src/Scene/CameraController.cpp
     src/Scene/Scene.cpp
+    src/Scene/SceneHierarchy.cpp
     src/Core/Time.cpp
     src/Core/Input.cpp
 )
