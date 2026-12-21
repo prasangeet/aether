@@ -51,6 +51,11 @@ add_executable(AetherEditor
     src/UI/Panels/ConsolePanel.cpp
 
     src/Renderer/EditorRenderer.cpp
+
+    src/UI/Inspectors/ComponentInspectorRegistry.cpp
+    src/UI/Inspectors/Components/TransformComponentInspector.cpp
+    src/UI/Inspectors/Components/NameComponentInspector.cpp
+    src/UI/Inspectors/Components/MeshComponentInspector.cpp
 )
 
 target_include_directories(AetherEditor

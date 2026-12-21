@@ -1,5 +1,6 @@
 
 #include <Aether/Renderer/Mesh.hpp>
+#include <Aether/Scene/Components/IDComponent.hpp>
 #include <Aether/Scene/Components/MeshComponent.hpp>
 #include <Aether/Scene/Components/TransformComponent.hpp>
 #include <Aether/Scene/Scene.hpp>
@@ -437,8 +438,15 @@ bool RaycastScene(Scene &scene, const Ray &ray, Entity &outEntity) {
 
     const auto &transform = entity.GetComponent<TransformComponent>().transform;
 
-    // Convert mesh-local coordinates into world coordinates.
-    const glm::mat4 modelMatrix = transform.GetModelMatrix();
+    // Calculate the complete world transform, including all parent transforms.
+    glm::mat4 modelMatrix{1.0f};
+
+    if (!scene.GetWorldTransformMatrix(entity, modelMatrix)) {
+      std::cerr << "[ScenePanel] Failed to calculate world transform "
+                << "for entity " << entity.GetComponent<IDComponent>().id
+                << " during raycasting. Skipping entity.\n";
+      continue;
+    }
 
     // Process the mesh as a list of indexed triangles.
     // Every three indices describe one triangle.
