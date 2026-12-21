@@ -15,6 +15,8 @@ option(AETHER_BUILD_SANDBOX "Build the sandbox application" ON)
 option(AETHER_BUILD_EDITOR "Build the Aether Editor" ON)
 option(AETHER_ENABLE_VALIDATION "Enable Vulkan validation layers" ON)
 
+include(CTest)
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(Vulkan REQUIRED)
@@ -28,9 +30,13 @@ add_subdirectory(engine/third_party/entt EXCLUDE_FROM_ALL)
 add_subdirectory(engine)
 
 if(AETHER_BUILD_SANDBOX)
-    add_subdirectory(sandbox)
+  add_subdirectory(sandbox)
 endif()
 
 if(AETHER_BUILD_EDITOR)
-    add_subdirectory(editor)
+  add_subdirectory(editor)
+endif()
+
+if(BUILD_TESTING)
+  add_subdirectory(tests)
 endif()

@@ -64,6 +64,14 @@ public:
   // Checks whether an entity is a descendant of another entity.
   bool IsDescendantOf(Entity entity, Entity ancestor);
 
+  // Calculates an entity's world transformation matrix.
+  // Returns false if the entity or its hierarchy is invalid.
+  bool GetWorldTransformMatrix(Entity entity, glm::mat4 &worldMatrix);
+
+  // Applies a matrix as an entity's local TRS transform.
+  // Returns false if the matrix cannot be represented as TRS.
+  bool SetLocalTransformFromMatrix(Entity entity, const glm::mat4 &matrix);
+
 private:
   entt::registry m_Registry;
   SceneHierarchy m_Hierarchy;
@@ -77,14 +85,6 @@ private:
 
   // Finds an entity using its stable Scene ID.
   Entity FindEntityByID(std::uint64_t entityID);
-
-  // Calculates an entity's world transformation matrix.
-  // Returns false if the entity or its hierarchy is invalid.
-  bool GetWorldTransformMatrix(Entity entity, glm::mat4 &worldMatrix);
-
-  // Applies a matrix as an entity's local TRS transform.
-  // Returns false if the matrix cannot be represented as TRS.
-  bool SetLocalTransformFromMatrix(Entity entity, const glm::mat4 &matrix);
 
   // Converts a matrix into a TRS Transform without modifying an entity.
   // Returns false if the matrix cannot be represented as TRS.

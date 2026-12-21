@@ -667,8 +667,15 @@ void ScenePanel::OnImGuiRender(EditorContext &context) {
     // that flip for gizmo calculations.
     projection[1][1] *= -1.0f;
 
-    // Obtain the selected entity's current model matrix.
-    glm::mat4 model = transform.GetModelMatrix();
+    // Retrieve the selected entity's world transform.
+    glm::mat4 model{1.0f};
+
+    if (!context.scene->GetWorldTransformMatrix(context.selectedEntity,
+                                                model)) {
+      std::cerr << "[ScenePanel] Failed to calculate selected entity "
+                << "world transform for gizmo.\n";
+      return;
+    }
 
     // Convert the toolbar operation into an ImGuizmo operation.
     const ImGuizmo::OPERATION gizmoOperation =
@@ -689,56 +696,39 @@ void ScenePanel::OnImGuiRender(EditorContext &context) {
     // Apply the modified model matrix to the entity's transform.
     if (gizmoManipulated) {
 
-      switch (operation) {
+      glm::mat4 localMatrix = model;
 
-      case 0: {
-        // Translation is directly available in the fourth
-        // column of the model matrix.
-        transform.position = glm::vec3(model[3]);
+      const Entity parent = context.scene->GetParent(context.selectedEntity);
 
-        break;
-      }
+      if (parent.IsValid()) {
 
-      case 1: {
-        // Extract the rotation matrix from the modified model.
-        // Remove scale from its basis vectors before converting
-        // it into a quaternion.
-        glm::mat3 rotationMatrix(model);
+        glm::mat4 parentWorldMatrix{1.0f};
 
-        for (int i = 0; i < 3; ++i) {
+        if (!context.scene->GetWorldTransformMatrix(parent,
+                                                    parentWorldMatrix)) {
 
-          const float axisLength = glm::length(rotationMatrix[i]);
-
-          if (axisLength > 0.000001f) {
-            rotationMatrix[i] /= axisLength;
-          }
+          std::cerr << "[ScenePanel] Failed to calculate parent "
+                    << "world transform.\n";
+          return;
         }
 
-        const glm::quat rotationQuaternion =
-            glm::normalize(glm::quat_cast(rotationMatrix));
+        const float determinant = glm::determinant(parentWorldMatrix);
 
-        transform.SetRotationQuaternion(rotationQuaternion);
+        if (!std::isfinite(determinant) || std::abs(determinant) < 0.000001f) {
 
-        break;
+          std::cerr << "[ScenePanel] Parent world matrix is singular. "
+                    << "Cannot apply gizmo transformation.\n";
+          return;
+        }
+
+        localMatrix = glm::inverse(parentWorldMatrix) * model;
       }
 
-      case 2: {
-        // Decompose the modified model matrix to retrieve
-        // its scale values.
-        float translation[3];
-        float rotationDegrees[3];
-        float scale[3];
+      if (!context.scene->SetLocalTransformFromMatrix(context.selectedEntity,
+                                                      localMatrix)) {
 
-        ImGuizmo::DecomposeMatrixToComponents(
-            glm::value_ptr(model), translation, rotationDegrees, scale);
-
-        transform.scale = glm::vec3(scale[0], scale[1], scale[2]);
-
-        break;
-      }
-
-      default:
-        break;
+        std::cerr << "[ScenePanel] Failed to apply gizmo transformation "
+                  << "to selected entity.\n";
       }
     }
   }

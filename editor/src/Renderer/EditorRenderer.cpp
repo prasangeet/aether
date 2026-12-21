@@ -8,6 +8,7 @@
 #include <Aether/Scene/Components/TransformComponent.hpp>
 #include <Aether/Scene/Entity.hpp>
 #include <AetherEditor/Renderer/EditorRenderer.hpp>
+#include <glm/ext/matrix_float4x4.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include <cstdint>
@@ -1156,8 +1157,16 @@ void EditorRenderer::UpdateMeshCache() {
 
     cameraData.viewProjection = viewProjection;
 
-    cameraData.model =
-        entity.GetComponent<TransformComponent>().transform.GetModelMatrix();
+    // Calculate the entity's world transform, including all ancestors
+    glm::mat4 worldMatrix{1.0f};
+
+    if (!m_Scene->GetWorldTransformMatrix(entity, worldMatrix)) {
+      std::cerr << "[EditorRenderer] Failed to calculate world transform "
+                << "for entity " << id << ". Skipping model update.\n";
+      continue;
+    }
+
+    cameraData.model = worldMatrix;
 
     if (!bufferIt->second.CopyData(&cameraData, sizeof(CameraData))) {
       std::cerr << "[EditorRenderer] Failed to update uniform buffer for "
