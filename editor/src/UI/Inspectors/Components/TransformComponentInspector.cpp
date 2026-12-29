@@ -16,7 +16,7 @@ namespace {
 // ------------------------------------------------------------
 
 void DrawAxisControl(const char *axis, float &value, const ImVec4 &color,
-                     float width) {
+                     float width, float resetValue) {
 
   ImGui::PushID(axis);
 
@@ -27,7 +27,7 @@ void DrawAxisControl(const char *axis, float &value, const ImVec4 &color,
   ImGui::PushStyleColor(ImGuiCol_ButtonActive, color);
 
   if (ImGui::Button(axis, ImVec2(22.0f, 0.0f))) {
-    value = 0.0f;
+    value = resetValue;
   }
 
   ImGui::PopStyleColor(3);
@@ -91,15 +91,15 @@ void DrawVector3Control(const char *label, glm::vec3 &values, float dragSpeed,
   const ImVec4 yColor(0.25f, 0.65f, 0.30f, 1.0f);
   const ImVec4 zColor(0.25f, 0.45f, 0.80f, 1.0f);
 
-  DrawAxisControl("X", values.x, xColor, axisWidth);
+  DrawAxisControl("X", values.x, xColor, axisWidth, resetValue.x);
 
   ImGui::SameLine();
 
-  DrawAxisControl("Y", values.y, yColor, axisWidth);
+  DrawAxisControl("Y", values.y, yColor, axisWidth, resetValue.y);
 
   ImGui::SameLine();
 
-  DrawAxisControl("Z", values.z, zColor, axisWidth);
+  DrawAxisControl("Z", values.z, zColor, axisWidth, resetValue.z);
 
   ImGui::PopID();
 
@@ -127,12 +127,8 @@ void TransformComponentInspector::OnImGuiRender(Entity &entity) {
   ImGui::Spacing();
 
   // Component header.
-  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
-
   const bool expanded = ImGui::CollapsingHeader(
       ICON_FA_UP_DOWN_LEFT_RIGHT "  Transform", ImGuiTreeNodeFlags_DefaultOpen);
-
-  ImGui::PopStyleVar();
 
   if (!expanded) {
     return;

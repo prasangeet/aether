@@ -9,10 +9,11 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <exception>
-#include <functional>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -24,7 +25,7 @@ namespace {
 constexpr const char *EntityDragPayload = "AETHER_HIERARCHY_ENTITY";
 
 // ------------------------------------------------------------
-// ENTITY SELECTION
+// HELPERS
 // ------------------------------------------------------------
 
 void SelectEntity(EditorContext &context, Entity entity) {
@@ -33,13 +34,63 @@ void SelectEntity(EditorContext &context, Entity entity) {
   }
 }
 
+std::string ToLower(std::string value) {
+  std::transform(
+      value.begin(), value.end(), value.begin(),
+      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return value;
+}
+
+Entity FindEntityByID(Scene &scene, std::uint64_t entityID) {
+  if (entityID == 0) {
+    return {};
+  }
+
+  for (const Entity &entity : scene.GetEntities()) {
+    if (!entity.IsValid() || !entity.HasComponent<IDComponent>()) {
+      continue;
+    }
+
+    if (entity.GetComponent<IDComponent>().id == entityID) {
+      return entity;
+    }
+  }
+
+  return {};
+}
+
+bool MatchesSearch(Entity entity, const std::string &query) {
+  if (query.empty()) {
+    return true;
+  }
+
+  if (!entity.IsValid() || !entity.HasComponent<NameComponent>()) {
+    return false;
+  }
+
+  const std::string name = ToLower(entity.GetComponent<NameComponent>().name);
+
+  return name.find(query) != std::string::npos;
+}
+
+bool HasMatchingDescendant(Scene &scene, Entity entity,
+                           const std::string &query) {
+  for (const Entity &child : scene.GetChildren(entity)) {
+    if (MatchesSearch(child, query) ||
+        HasMatchingDescendant(scene, child, query)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 // ------------------------------------------------------------
 // ENTITY CREATION
 // ------------------------------------------------------------
 
 void CreatePrimitive(EditorContext &context, PrimitiveType type,
                      const std::string &name, Entity parent = {}) {
-
   if (context.scene == nullptr) {
     return;
   }
@@ -52,18 +103,14 @@ void CreatePrimitive(EditorContext &context, PrimitiveType type,
     return;
   }
 
-  if (parent.IsValid()) {
-    if (!context.scene->SetParent(entity, parent)) {
-      std::cerr << "[HierarchyPanel] Failed to parent newly created "
-                << "entity. Keeping it as a root.\n";
-    }
+  if (parent.IsValid() && !context.scene->SetParent(entity, parent, true)) {
+    std::cerr << "[HierarchyPanel] Failed to parent primitive.\n";
   }
 
   SelectEntity(context, entity);
 }
 
 void CreateEmptyEntity(EditorContext &context, Entity parent = {}) {
-
   if (context.scene == nullptr) {
     return;
   }
@@ -75,11 +122,8 @@ void CreateEmptyEntity(EditorContext &context, Entity parent = {}) {
     return;
   }
 
-  if (parent.IsValid()) {
-    if (!context.scene->SetParent(entity, parent)) {
-      std::cerr << "[HierarchyPanel] Failed to parent newly created "
-                << "GameObject. Keeping it as a root.\n";
-    }
+  if (parent.IsValid() && !context.scene->SetParent(entity, parent, true)) {
+    std::cerr << "[HierarchyPanel] Failed to parent GameObject.\n";
   }
 
   SelectEntity(context, entity);
@@ -90,18 +134,16 @@ void CreateEmptyEntity(EditorContext &context, Entity parent = {}) {
 // ------------------------------------------------------------
 
 void DrawCreateMenu(EditorContext &context, Entity parent = {}) {
-
-  if (ImGui::MenuItem(ICON_FA_CUBE "  Empty GameObject")) {
+  if (ImGui::MenuItem(ICON_FA_FOLDER_PLUS "  Empty GameObject")) {
     CreateEmptyEntity(context, parent);
   }
 
-  if (ImGui::BeginMenu("3D Object")) {
-
-    if (ImGui::MenuItem(ICON_FA_CUBE "  Cube")) {
+  if (ImGui::BeginMenu(ICON_FA_CUBE "  3D Object")) {
+    if (ImGui::MenuItem("Cube")) {
       CreatePrimitive(context, PrimitiveType::Cube, "Cube", parent);
     }
 
-    if (ImGui::MenuItem(ICON_FA_CUBE "  Cylinder")) {
+    if (ImGui::MenuItem("Cylinder")) {
       CreatePrimitive(context, PrimitiveType::Cylinder, "Cylinder", parent);
     }
 
@@ -110,232 +152,224 @@ void DrawCreateMenu(EditorContext &context, Entity parent = {}) {
 }
 
 // ------------------------------------------------------------
-// RESOLVE ENTITY FROM STABLE ID
+// DRAG AND DROP
 // ------------------------------------------------------------
 
-Entity FindEntityByID(Scene &scene, std::uint64_t entityID) {
-
-  if (entityID == 0) {
-    return {};
+void HandleEntityDrop(EditorContext &context, Entity target) {
+  if (!ImGui::BeginDragDropTarget()) {
+    return;
   }
 
-  for (const Entity &candidate : scene.GetEntities()) {
+  if (const ImGuiPayload *payload =
+          ImGui::AcceptDragDropPayload(EntityDragPayload)) {
 
-    if (!candidate.IsValid() || !candidate.HasComponent<IDComponent>()) {
-      continue;
-    }
+    if (payload->DataSize == sizeof(std::uint64_t)) {
+      std::uint64_t draggedID = 0;
 
-    if (candidate.GetComponent<IDComponent>().id == entityID) {
-      return candidate;
+      std::memcpy(&draggedID, payload->Data, sizeof(draggedID));
+
+      Entity draggedEntity = FindEntityByID(*context.scene, draggedID);
+
+      if (draggedEntity.IsValid() && draggedEntity != target) {
+
+        if (!context.scene->SetParent(draggedEntity, target, true)) {
+          std::cerr << "[HierarchyPanel] Failed to move entity " << draggedID
+                    << " under target entity.\n";
+        }
+      }
     }
   }
 
-  return {};
+  ImGui::EndDragDropTarget();
+}
+
+void HandleRootDrop(EditorContext &context) {
+  if (!ImGui::BeginDragDropTarget()) {
+    return;
+  }
+
+  if (const ImGuiPayload *payload =
+          ImGui::AcceptDragDropPayload(EntityDragPayload)) {
+
+    if (payload->DataSize == sizeof(std::uint64_t)) {
+      std::uint64_t draggedID = 0;
+
+      std::memcpy(&draggedID, payload->Data, sizeof(draggedID));
+
+      Entity draggedEntity = FindEntityByID(*context.scene, draggedID);
+
+      if (draggedEntity.IsValid()) {
+        if (!context.scene->RemoveParent(draggedEntity, true)) {
+          std::cerr << "[HierarchyPanel] Failed to move entity " << draggedID
+                    << " to root.\n";
+        }
+      }
+    }
+  }
+
+  ImGui::EndDragDropTarget();
 }
 
 // ------------------------------------------------------------
 // ENTITY TREE
 // ------------------------------------------------------------
 
-void DrawEntityTree(EditorContext &context) {
+void DrawEntityTree(EditorContext &context, Entity entity,
+                    const std::string &query) {
+  if (!entity.IsValid() || !entity.HasComponent<NameComponent>() ||
+      !entity.HasComponent<IDComponent>()) {
+    return;
+  }
 
-  std::function<void(Entity)> drawEntity;
+  const std::string entityName = entity.GetComponent<NameComponent>().name;
 
-  drawEntity = [&](Entity entity) {
-    if (!entity.IsValid() || !entity.HasComponent<NameComponent>() ||
-        !entity.HasComponent<IDComponent>()) {
-      return;
+  const std::uint64_t entityID = entity.GetComponent<IDComponent>().id;
+
+  const std::vector<Entity> children = context.scene->GetChildren(entity);
+
+  const bool hasChildren = !children.empty();
+  const bool isSelected = context.selectedEntity == entity;
+
+  // Search filtering retains ancestors of matching objects.
+  if (!MatchesSearch(entity, query) &&
+      !HasMatchingDescendant(*context.scene, entity, query)) {
+    return;
+  }
+
+  ImGui::PushID(static_cast<int>(entityID));
+
+  const std::string label = std::string(ICON_FA_CUBE "  ") + entityName;
+
+  ImGuiTreeNodeFlags flags =
+      ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow |
+      ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_FramePadding;
+
+  if (isSelected) {
+    flags |= ImGuiTreeNodeFlags_Selected;
+  }
+
+  if (!hasChildren) {
+    flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+  }
+
+  if (!query.empty() && HasMatchingDescendant(*context.scene, entity, query)) {
+    ImGui::SetNextItemOpen(true);
+  }
+
+  const bool isOpen = ImGui::TreeNodeEx("Entity", flags, "%s", label.c_str());
+
+  if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+    SelectEntity(context, entity);
+  }
+
+  // Context menu.
+  bool entityDestroyed = false;
+
+  if (ImGui::BeginPopupContextItem("EntityContextMenu")) {
+    SelectEntity(context, entity);
+
+    ImGui::TextUnformatted(entityName.c_str());
+    ImGui::Separator();
+
+    if (ImGui::BeginMenu("Create Child")) {
+      DrawCreateMenu(context, entity);
+      ImGui::EndMenu();
     }
 
-    const std::string entityName = entity.GetComponent<NameComponent>().name;
+    ImGui::Separator();
 
-    const std::uint64_t entityID = entity.GetComponent<IDComponent>().id;
+    if (ImGui::MenuItem(ICON_FA_TRASH "  Delete")) {
+      try {
+        context.scene->DestroyEntity(entity);
 
-    const std::vector<Entity> children = context.scene->GetChildren(entity);
-
-    const bool hasChildren = !children.empty();
-    const bool isSelected = context.selectedEntity == entity;
-
-    // Use the stable entity ID for ImGui widget identity.
-    const std::string idString = std::to_string(entityID);
-
-    ImGui::PushID(idString.c_str());
-
-    const std::string label = std::string(ICON_FA_CUBE "  ") + entityName;
-
-    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth |
-                               ImGuiTreeNodeFlags_OpenOnArrow |
-                               ImGuiTreeNodeFlags_OpenOnDoubleClick;
-
-    if (isSelected) {
-      flags |= ImGuiTreeNodeFlags_Selected;
-    }
-
-    if (!hasChildren) {
-      flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-    }
-
-    const bool isOpen = ImGui::TreeNodeEx("Entity", flags, "%s", label.c_str());
-
-    // ----------------------------------------------------
-    // SELECTION
-    // ----------------------------------------------------
-
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
-      SelectEntity(context, entity);
-    }
-
-    // ----------------------------------------------------
-    // ENTITY CONTEXT MENU
-    // ----------------------------------------------------
-
-    bool entityDestroyed = false;
-
-    if (ImGui::BeginPopupContextItem("EntityContextMenu")) {
-
-      SelectEntity(context, entity);
-
-      ImGui::TextUnformatted(entityName.c_str());
-      ImGui::Separator();
-
-      if (ImGui::BeginMenu("Create Child")) {
-        DrawCreateMenu(context, entity);
-        ImGui::EndMenu();
-      }
-
-      ImGui::Separator();
-
-      if (ImGui::MenuItem(ICON_FA_TRASH "  Delete")) {
-
-        try {
-          context.scene->DestroyEntity(entity);
-
-          if (context.selectedEntity == entity) {
-            context.selectedEntity = {};
-          }
-
-          entityDestroyed = true;
-
-        } catch (const std::exception &exception) {
-
-          std::cerr << "[HierarchyPanel] Failed to delete entity: "
-                    << exception.what() << '\n';
+        if (context.selectedEntity == entity) {
+          context.selectedEntity = {};
         }
+
+        entityDestroyed = true;
+      } catch (const std::exception &exception) {
+        std::cerr << "[HierarchyPanel] Delete failed: " << exception.what()
+                  << '\n';
       }
-
-      ImGui::EndPopup();
     }
 
-    if (entityDestroyed) {
+    ImGui::EndPopup();
+  }
 
-      // TreeNodeEx() returned true, so its tree scope
-      // must be closed before returning.
-      if (hasChildren && isOpen) {
-        ImGui::TreePop();
-      }
-
-      ImGui::PopID();
-      return;
-    }
-
-    // ----------------------------------------------------
-    // DRAG SOURCE
-    // ----------------------------------------------------
-
-    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
-
-      ImGui::SetDragDropPayload(EntityDragPayload, &entityID, sizeof(entityID));
-
-      ImGui::Text("%s", entityName.c_str());
-
-      ImGui::EndDragDropSource();
-    }
-
-    // ----------------------------------------------------
-    // DRAG TARGET
-    // ----------------------------------------------------
-
-    if (ImGui::BeginDragDropTarget()) {
-
-      if (const ImGuiPayload *payload =
-              ImGui::AcceptDragDropPayload(EntityDragPayload)) {
-
-        if (payload->DataSize == sizeof(std::uint64_t)) {
-
-          std::uint64_t draggedID = 0;
-
-          std::memcpy(&draggedID, payload->Data, sizeof(draggedID));
-
-          Entity draggedEntity = FindEntityByID(*context.scene, draggedID);
-
-          if (draggedEntity.IsValid() && draggedEntity != entity) {
-
-            if (!context.scene->SetParent(draggedEntity, entity, true)) {
-
-              std::cerr << "[HierarchyPanel] Failed to reparent "
-                        << "entity " << draggedID << " to entity " << entityID
-                        << ".\n";
-            }
-          }
-        }
-      }
-
-      ImGui::EndDragDropTarget();
-    }
-
-    // ----------------------------------------------------
-    // RECURSIVE CHILD RENDERING
-    // ----------------------------------------------------
-
+  if (entityDestroyed) {
     if (hasChildren && isOpen) {
-
-      for (const Entity &child : children) {
-        drawEntity(child);
-      }
-
       ImGui::TreePop();
     }
 
     ImGui::PopID();
-  };
+    return;
+  }
 
-  // --------------------------------------------------------
-  // ROOT ENTITIES
-  // --------------------------------------------------------
+  // Drag source.
+  if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
+    ImGui::SetDragDropPayload(EntityDragPayload, &entityID, sizeof(entityID));
 
+    ImGui::Text("%s", entityName.c_str());
+    ImGui::EndDragDropSource();
+  }
+
+  // Drop target: move under this entity.
+  HandleEntityDrop(context, entity);
+
+  // Children.
+  if (hasChildren && isOpen) {
+    for (const Entity &child : children) {
+      DrawEntityTree(context, child, query);
+    }
+
+    ImGui::TreePop();
+  }
+
+  ImGui::PopID();
+}
+
+// ------------------------------------------------------------
+// ROOT ENTITIES
+// ------------------------------------------------------------
+
+void DrawRootEntities(EditorContext &context, const std::string &query) {
   const std::vector<Entity> entities = context.scene->GetEntities();
 
   for (const Entity &entity : entities) {
-
     if (!entity.IsValid()) {
       continue;
     }
 
-    const Entity parent = context.scene->GetParent(entity);
-
-    if (!parent.IsValid()) {
-      drawEntity(entity);
+    if (!context.scene->GetParent(entity).IsValid()) {
+      DrawEntityTree(context, entity, query);
     }
   }
 }
 
 } // namespace
 
-// ============================================================
+// ------------------------------------------------------------
 // HIERARCHY PANEL
-// ============================================================
+// ------------------------------------------------------------
 
 void HierarchyPanel::OnImGuiRender(EditorContext &context) {
+  if (context.scene == nullptr) {
+    ImGui::TextDisabled("No scene loaded.");
+    return;
+  }
 
-  ImGui::TextUnformatted(ICON_FA_LAYER_GROUP "  Scene Objects");
+  // Header.
+  ImGui::AlignTextToFramePadding();
 
-  // --------------------------------------------------------
-  // ADD BUTTON
-  // --------------------------------------------------------
+  ImGui::Text("%s  Scene Objects", ICON_FA_LAYER_GROUP);
 
   ImGui::SameLine();
 
-  if (ImGui::Button(ICON_FA_PLUS " Add")) {
+  ImGui::TextDisabled("(%zu)", context.scene->GetEntityCount());
+
+  ImGui::SameLine(ImGui::GetContentRegionAvail().x - 30.0f);
+
+  if (ImGui::Button(ICON_FA_PLUS, ImVec2(28.0f, 0.0f))) {
     ImGui::OpenPopup("AddObjectPopup");
   }
 
@@ -346,29 +380,28 @@ void HierarchyPanel::OnImGuiRender(EditorContext &context) {
 
   ImGui::Separator();
 
-  // --------------------------------------------------------
-  // SCENE VALIDATION
-  // --------------------------------------------------------
+  // Search.
+  static char searchBuffer[128] = {};
 
-  if (context.scene == nullptr) {
-    ImGui::TextDisabled("No scene loaded.");
-    return;
-  }
+  ImGui::SetNextItemWidth(-1.0f);
 
-  // --------------------------------------------------------
-  // ROOT ENTITY TREE
-  // --------------------------------------------------------
+  ImGui::InputTextWithHint("##HierarchySearch",
+                           ICON_FA_MAGNIFYING_GLASS "  Search GameObjects...",
+                           searchBuffer, sizeof(searchBuffer));
 
-  DrawEntityTree(context);
+  const std::string query = ToLower(searchBuffer);
 
-  // --------------------------------------------------------
-  // BACKGROUND CONTEXT MENU
-  // --------------------------------------------------------
+  ImGui::Spacing();
 
+  // Tree.
+  ImGui::BeginChild("HierarchyTree", ImVec2(0.0f, 0.0f), false);
+
+  DrawRootEntities(context, query);
+
+  // Empty-space context menu.
   if (ImGui::BeginPopupContextWindow("HierarchyBackgroundContextMenu",
                                      ImGuiPopupFlags_MouseButtonRight |
                                          ImGuiPopupFlags_NoOpenOverItems)) {
-
     ImGui::TextUnformatted("Create");
     ImGui::Separator();
 
@@ -377,47 +410,17 @@ void HierarchyPanel::OnImGuiRender(EditorContext &context) {
     ImGui::EndPopup();
   }
 
-  // --------------------------------------------------------
-  // EMPTY SPACE DROP TARGET
-  // --------------------------------------------------------
-
-  // Create a real ImGui item covering the remaining panel area.
-  // This gives empty space a valid drag-drop target.
-
+  // Empty-space drop target: move object to root.
   const float remainingHeight = ImGui::GetContentRegionAvail().y;
 
   if (remainingHeight > 0.0f) {
-
     ImGui::InvisibleButton("HierarchyEmptyDropTarget",
                            ImVec2(-1.0f, remainingHeight));
 
-    if (ImGui::BeginDragDropTarget()) {
-
-      if (const ImGuiPayload *payload =
-              ImGui::AcceptDragDropPayload(EntityDragPayload)) {
-
-        if (payload->DataSize == sizeof(std::uint64_t)) {
-
-          std::uint64_t draggedID = 0;
-
-          std::memcpy(&draggedID, payload->Data, sizeof(draggedID));
-
-          Entity draggedEntity = FindEntityByID(*context.scene, draggedID);
-
-          if (draggedEntity.IsValid()) {
-
-            if (!context.scene->RemoveParent(draggedEntity, true)) {
-
-              std::cerr << "[HierarchyPanel] Failed to detach "
-                        << "entity " << draggedID << ".\n";
-            }
-          }
-        }
-      }
-
-      ImGui::EndDragDropTarget();
-    }
+    HandleRootDrop(context);
   }
+
+  ImGui::EndChild();
 }
 
 } // namespace Aether

@@ -13,7 +13,7 @@ class ComponentInspectorRegistry {
 public:
   // Registers a component specific inspector.
   template <typename TInspector, typename... TArgs>
-  TInspector &Register(TArgs &...args) {
+  TInspector &Register(TArgs &&...args) {
     auto inspector = std::make_unique<TInspector>(std::forward<TArgs>(args)...);
 
     TInspector &reference = *inspector;
