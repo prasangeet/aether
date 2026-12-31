@@ -57,6 +57,15 @@ public:
   // Returns the entity's direct children.
   std::vector<Entity> GetChildren(Entity entity);
 
+  // Returns all the root entities in hierarchy display order.
+  std::vector<Entity> GetRootEntities();
+
+  // Moves an entity immediately before another sibling.
+  bool MoveEntityBefore(Entity entity, Entity target);
+
+  // Moves an entity immediately after another sibling.
+  bool MoveEntityAfter(Entity entity, Entity target);
+
   // Finds a direct child by its NameComponent.
   // Returns an invalid Entity if no matching child exists.
   Entity FindChild(Entity parent, const std::string &name);

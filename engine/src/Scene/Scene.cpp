@@ -653,6 +653,83 @@ std::vector<Entity> Scene::GetChildren(Entity entity) {
   return children;
 }
 
+std::vector<Entity> Scene::GetRootEntities() {
+  std::vector<Entity> roots;
+
+  // Get root EntityIDs in their stored hierarchy order.
+  roots.reserve(m_EntityCount);
+
+  for (const std::uint64_t entityID : m_Hierarchy.GetRootEntities()) {
+    Entity entity = FindEntityByID(entityID);
+
+    if (!entity.IsValid()) {
+      std::cerr << "[Scene] GetRootEntities: Could not resolve "
+                << "root entity ID " << entityID << ".\n";
+      continue;
+    }
+
+    roots.push_back(entity);
+  }
+
+  return roots;
+}
+
+bool Scene::MoveEntityBefore(Entity entity, Entity target) {
+  // Validate both entities.
+  if (entity.m_Registry != &m_Registry || !entity.IsValid() ||
+      target.m_Registry != &m_Registry || !target.IsValid()) {
+    std::cerr << "[Scene] MoveEntityBefore failed: invalid entity "
+              << "or entity belongs to another Scene.\n";
+    return false;
+  }
+
+  // Validate ID components.
+  if (!entity.HasComponent<IDComponent>() ||
+      !target.HasComponent<IDComponent>()) {
+    std::cerr << "[Scene] MoveEntityBefore failed: missing IDComponent.\n";
+    return false;
+  }
+
+  const std::uint64_t entityID = entity.GetComponent<IDComponent>().id;
+  const std::uint64_t targetID = target.GetComponent<IDComponent>().id;
+
+  if (!m_Hierarchy.Contains(entityID) || !m_Hierarchy.Contains(targetID)) {
+    std::cerr << "[Scene] MoveEntityBefore failed: entity is not "
+              << "registered in the hierarchy.\n";
+    return false;
+  }
+
+  return m_Hierarchy.MoveBefore(entityID, targetID);
+}
+
+bool Scene::MoveEntityAfter(Entity entity, Entity target) {
+  // Validate both entities.
+  if (entity.m_Registry != &m_Registry || !entity.IsValid() ||
+      target.m_Registry != &m_Registry || !target.IsValid()) {
+    std::cerr << "[Scene] MoveEntityAfter failed: invalid entity "
+              << "or entity belongs to another Scene.\n";
+    return false;
+  }
+
+  // Validate ID components.
+  if (!entity.HasComponent<IDComponent>() ||
+      !target.HasComponent<IDComponent>()) {
+    std::cerr << "[Scene] MoveEntityAfter failed: missing IDComponent.\n";
+    return false;
+  }
+
+  const std::uint64_t entityID = entity.GetComponent<IDComponent>().id;
+  const std::uint64_t targetID = target.GetComponent<IDComponent>().id;
+
+  if (!m_Hierarchy.Contains(entityID) || !m_Hierarchy.Contains(targetID)) {
+    std::cerr << "[Scene] MoveEntityAfter failed: entity is not "
+              << "registered in the hierarchy.\n";
+    return false;
+  }
+
+  return m_Hierarchy.MoveAfter(entityID, targetID);
+}
+
 Entity Scene::FindChild(Entity parent, const std::string &name) {
   if (name.empty()) {
     std::cerr << "[Scene] FindChild failed: child name cannot be empty.\n";

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <iostream>
-#include <linux/limits.h>
+#include <vector>
 
 namespace Aether {
 
@@ -27,6 +27,7 @@ bool SceneHierarchy::RegisterEntity(EntityID entityID) {
     return false;
   }
 
+  m_RootEntities.push_back(entityID);
   return true;
 }
 
@@ -53,24 +54,16 @@ bool SceneHierarchy::UnregisterEntity(EntityID entityID) {
               << ". Hierarchy consistency check failed.\n";
     return false;
   }
+  // Remove this entity from its current sibling list
+  auto &siblings =
+      parentID == 0 ? m_RootEntities : m_Nodes.at(parentID).children;
 
-  // Remove this entity from its parent's children.
-  if (parentID != 0) {
-    auto parentIt = m_Nodes.find(parentID);
-    auto &siblings = parentIt->second.children;
+  const auto entityIt = std::find(siblings.begin(), siblings.end(), entityID);
 
-    const auto childIt = std::find(siblings.begin(), siblings.end(), entityID);
-
-    if (childIt == siblings.end()) {
-      std::cerr << "[SceneHierarchy] Entity" << entityID
-                << " references parent " << parentID
-                << ", but the parent does not reference this child. "
-                << "Hierarchy consistency check failed.\n";
-      return false;
-    }
-
-    siblings.erase(std::remove(siblings.begin(), siblings.end(), entityID),
-                   siblings.end());
+  if (entityIt == siblings.end()) {
+    std::cerr << "[SceneHierarchy] Entity " << entityID
+              << " is missing from its sibling list.\n";
+    return false;
   }
 
   // Promote children to roots.
@@ -96,9 +89,17 @@ bool SceneHierarchy::UnregisterEntity(EntityID entityID) {
     }
   }
 
-  // All references have been validated. Perform the mutation.
+  // Resever space before modifying the hierarchy
+  m_RootEntities.reserve(m_RootEntities.size() +
+                         nodeIt->second.children.size());
+
+  // Remove this entity from it's sibling list.
+  siblings.erase(entityIt);
+
+  // Promote its children to roots
   for (EntityID childID : nodeIt->second.children) {
     m_Nodes.at(childID).parent = 0;
+    m_RootEntities.push_back(childID);
   }
 
   m_Nodes.erase(nodeIt);
@@ -161,7 +162,7 @@ bool SceneHierarchy::SetParent(EntityID childID, EntityID parentID) {
     if (oldParentIt == m_Nodes.end()) {
       std::cerr << "[SceneHierarchy] Cannot reparent entity " << childID
                 << ": its existing parent " << oldParentID << " is missing.\n";
-      return true;
+      return false;
     }
 
     const auto &oldChildren = oldParentIt->second.children;
@@ -179,14 +180,22 @@ bool SceneHierarchy::SetParent(EntityID childID, EntityID parentID) {
   // If allocation fails, the existing relationship remains intact.
   parentIt->second.children.push_back(childID);
 
-  // Remove the child from its previous parent's child list.
-  if (oldParentID != 0) {
-    auto &oldChildren = m_Nodes.at(oldParentID).children;
+  // Remove the child from it's previous sibling's list
+  auto &oldsiblings =
+      oldParentID == 0 ? m_RootEntities : m_Nodes.at(oldParentID).children;
 
-    oldChildren.erase(
-        std::remove(oldChildren.begin(), oldChildren.end(), childID),
-        oldChildren.end());
+  const auto oldPosition =
+      std::find(oldsiblings.begin(), oldsiblings.end(), childID);
+
+  if (oldPosition == oldsiblings.end()) {
+    parentIt->second.children.pop_back();
+
+    std::cerr << "[SceneHierarchy] Cannot reparent entity " << childID
+              << ": existing sibling relationship is inconsistent.\n";
+    return false;
   }
+
+  oldsiblings.erase(oldPosition);
 
   // Update the child's parent reference.
   childIt->second.parent = parentID;
@@ -233,6 +242,9 @@ bool SceneHierarchy::RemoveParent(EntityID childID) {
     return false;
   }
 
+  // Add to root before removing the existing relationship.
+  m_RootEntities.push_back(childID);
+
   children.erase(childPosition);
   childIt->second.parent = 0;
 
@@ -264,6 +276,10 @@ SceneHierarchy::GetChildren(EntityID entityID) const {
   return nodeIt->second.children;
 }
 
+std::vector<SceneHierarchy::EntityID> SceneHierarchy::GetRootEntities() const {
+  return m_RootEntities;
+}
+
 bool SceneHierarchy::IsDescendantOf(EntityID entityID,
                                     EntityID ancestorID) const {
   if (entityID == 0 || ancestorID == 0) {
@@ -293,6 +309,80 @@ bool SceneHierarchy::IsDescendantOf(EntityID entityID,
   }
 
   return false;
+}
+
+bool SceneHierarchy::MoveRelative(EntityID entityID, EntityID targetID,
+                                  bool before) {
+  if (entityID == 0 || targetID == 0) {
+    std::cerr << "[SceneHierarchy] Cannot reorder entities with ID 0.\n";
+    return false;
+  }
+
+  if (entityID == targetID) {
+    std::cerr
+        << "[SceneHierarchy] Cannnot reorder entity Relative to iteself.\n";
+    return false;
+  }
+
+  if (!Contains(entityID) || !Contains(targetID)) {
+    std::cerr << "[SceneHierarchy] Cannot reorder: one or both entities "
+                 "are not registered.\n";
+
+    return false;
+  }
+
+  const EntityID entityParent = GetParent(entityID);
+  const EntityID targetParent = GetParent(targetID);
+
+  // Only allow reordering amond siblings.
+  if (entityParent != targetParent) {
+    std::cerr << "[SceneHierarchy] Cannot reorder enitites with different "
+              << "parents.\n";
+    return false;
+  }
+
+  auto &siblings =
+      entityParent == 0 ? m_RootEntities : m_Nodes.at(entityParent).children;
+
+  const auto entityIt = std::find(siblings.begin(), siblings.end(), entityID);
+  const auto targetIt = std::find(siblings.begin(), siblings.end(), targetID);
+
+  if (entityIt == siblings.end() || targetIt == siblings.end()) {
+    std::cerr
+        << "[SceneHierarchy] Cannot reorder: siblings list is inconsistent.\n";
+    return false;
+  }
+
+  // Remvoe the moving entity.
+  siblings.erase(entityIt);
+
+  // Find the Target again because vector iterators may have changed.
+  const auto updatedtargetIt =
+      std::find(siblings.begin(), siblings.end(), targetID);
+
+  if (updatedtargetIt == siblings.end()) {
+    std::cerr << "[SceneHierarchy] Target entity disappeared during reorder.\n";
+    return false;
+  }
+
+  // Insert immediately before or after the target.
+  auto insertionIt = updatedtargetIt;
+
+  if (!before) {
+    ++insertionIt;
+  }
+
+  siblings.insert(insertionIt, entityID);
+
+  return true;
+}
+
+bool SceneHierarchy::MoveBefore(EntityID entityID, EntityID targetID) {
+  return MoveRelative(entityID, targetID, true);
+}
+
+bool SceneHierarchy::MoveAfter(EntityID entityID, EntityID targetID) {
+  return MoveRelative(entityID, targetID, false);
 }
 
 } // namespace Aether

@@ -155,26 +155,64 @@ void DrawCreateMenu(EditorContext &context, Entity parent = {}) {
 // DRAG AND DROP
 // ------------------------------------------------------------
 
-void HandleEntityDrop(EditorContext &context, Entity target) {
+void HandleEntityDrop(EditorContext &context, Entity target,
+                      const ImVec2 &rowMin, const ImVec2 &rowMax) {
+  const float rowHeight = rowMax.y - rowMin.y;
+
+  const float topBoundary = rowMin.y + rowHeight * 0.25f;
+  const float bottomBoundary = rowMin.y + rowHeight * 0.75f;
+
   if (!ImGui::BeginDragDropTarget()) {
     return;
   }
 
-  if (const ImGuiPayload *payload =
-          ImGui::AcceptDragDropPayload(EntityDragPayload)) {
+  if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload(
+          EntityDragPayload, ImGuiDragDropFlags_AcceptBeforeDelivery)) {
 
     if (payload->DataSize == sizeof(std::uint64_t)) {
       std::uint64_t draggedID = 0;
-
       std::memcpy(&draggedID, payload->Data, sizeof(draggedID));
 
       Entity draggedEntity = FindEntityByID(*context.scene, draggedID);
 
       if (draggedEntity.IsValid() && draggedEntity != target) {
+        const float mouseY = ImGui::GetMousePos().y;
 
-        if (!context.scene->SetParent(draggedEntity, target, true)) {
-          std::cerr << "[HierarchyPanel] Failed to move entity " << draggedID
-                    << " under target entity.\n";
+        if (mouseY < topBoundary) {
+          ImDrawList *drawList = ImGui::GetWindowDrawList();
+
+          drawList->AddLine(ImVec2(rowMin.x, rowMin.y),
+                            ImVec2(rowMax.x, rowMin.y),
+                            IM_COL32(60, 160, 255, 255), 2.0f);
+        } else if (mouseY > bottomBoundary) {
+          ImDrawList *drawList = ImGui::GetWindowDrawList();
+
+          drawList->AddLine(ImVec2(rowMin.x, rowMax.y),
+                            ImVec2(rowMax.x, rowMax.y),
+                            IM_COL32(60, 160, 255, 255), 2.0f);
+        } else {
+          ImDrawList *drawList = ImGui::GetWindowDrawList();
+
+          drawList->AddRect(rowMin, rowMax, IM_COL32(60, 160, 255, 255), 3.0f,
+                            0, 1.5f);
+        }
+
+        // Only modify the hierarchy when the payload is delivered.
+        if (payload->IsDelivery()) {
+          bool success = false;
+
+          if (mouseY < topBoundary) {
+            success = context.scene->MoveEntityBefore(draggedEntity, target);
+          } else if (mouseY > bottomBoundary) {
+            success = context.scene->MoveEntityAfter(draggedEntity, target);
+          } else {
+            success = context.scene->SetParent(draggedEntity, target, true);
+          }
+
+          if (!success) {
+            std::cerr << "[HierarchyPanel] Failed to reorder or reparent "
+                      << "entity " << draggedID << ".\n";
+          }
         }
       }
     }
@@ -258,6 +296,9 @@ void DrawEntityTree(EditorContext &context, Entity entity,
 
   const bool isOpen = ImGui::TreeNodeEx("Entity", flags, "%s", label.c_str());
 
+  const ImVec2 rowMin = ImGui::GetItemRectMin();
+  const ImVec2 rowMax = ImGui::GetItemRectMax();
+
   if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
     SelectEntity(context, entity);
   }
@@ -314,7 +355,7 @@ void DrawEntityTree(EditorContext &context, Entity entity,
   }
 
   // Drop target: move under this entity.
-  HandleEntityDrop(context, entity);
+  HandleEntityDrop(context, entity, rowMin, rowMax);
 
   // Children.
   if (hasChildren && isOpen) {
@@ -333,16 +374,14 @@ void DrawEntityTree(EditorContext &context, Entity entity,
 // ------------------------------------------------------------
 
 void DrawRootEntities(EditorContext &context, const std::string &query) {
-  const std::vector<Entity> entities = context.scene->GetEntities();
+  const std::vector<Entity> entities = context.scene->GetRootEntities();
 
   for (const Entity &entity : entities) {
     if (!entity.IsValid()) {
       continue;
     }
 
-    if (!context.scene->GetParent(entity).IsValid()) {
-      DrawEntityTree(context, entity, query);
-    }
+    DrawEntityTree(context, entity, query);
   }
 }
 

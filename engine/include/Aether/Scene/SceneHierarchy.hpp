@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Aether/Scene/Entity.hpp"
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -43,17 +44,32 @@ private:
   // Removes the current parent relationship.
   bool RemoveParent(EntityID childID);
 
+  // Moves an Entity before another entity at the same hierarchy level
+  bool MoveBefore(EntityID entityID, EntityID targetID);
+
+  // Moves an Entity after another entity at the same hierarchy level.
+  bool MoveAfter(EntityID entityID, EntityID targetID);
+
+  // Reorders an entity within its current sibling list.
+  bool MoveRelative(EntityID entityID, EntityID targetID, bool before);
+
   // Returns the parent ID, or 0 if the entity is a root.
   EntityID GetParent(EntityID entityID) const;
 
   // Returns the direct children of an entity.
   std::vector<EntityID> GetChildren(EntityID entityID) const;
 
+  // Returns root entity IDs in hierarchy display order.
+  std::vector<EntityID> GetRootEntities() const;
+
   // Checks whether an entity is a descendant of another entity.
   bool IsDescendantOf(EntityID entityID, EntityID ancestorID) const;
 
   // All hierarchy nodes, indexed by stable entity ID.
   std::unordered_map<EntityID, Node> m_Nodes;
+
+  // Root entities in their displayed hierarchy order.
+  std::vector<EntityID> m_RootEntities;
 };
 
 } // namespace Aether

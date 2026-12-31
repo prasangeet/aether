@@ -146,6 +146,88 @@ void TestRecursiveDestruction() {
         "Entity count after recursive destruction");
 }
 
+void TestRootEntityReordering() {
+  Aether::Scene scene;
+
+  const auto first = scene.CreateEntity("First");
+  const auto second = scene.CreateEntity("Second");
+  const auto third = scene.CreateEntity("Third");
+
+  Check(scene.GetRootEntities().size() == 3, "Scene returns all root entities");
+
+  Check(scene.MoveEntityBefore(third, first),
+        "Move root entity before another root");
+
+  auto roots = scene.GetRootEntities();
+
+  Check(roots.size() == 3, "Root count remains unchanged");
+  Check(roots[0] == third && roots[1] == first && roots[2] == second,
+        "Root ordering is updated correctly");
+
+  Check(scene.MoveEntityAfter(first, second),
+        "Move root entity after another root");
+
+  roots = scene.GetRootEntities();
+
+  Check(roots[0] == third && roots[1] == second && roots[2] == first,
+        "Move-after produces the correct root order");
+}
+
+void TestSiblingReordering() {
+  Aether::Scene scene;
+
+  const auto parent = scene.CreateEntity("Parent");
+
+  const auto first = scene.CreateEntity("First");
+  const auto second = scene.CreateEntity("Second");
+  const auto third = scene.CreateEntity("Third");
+
+  scene.SetParent(first, parent);
+  scene.SetParent(second, parent);
+  scene.SetParent(third, parent);
+
+  Check(scene.MoveEntityBefore(third, first),
+        "Move child before another sibling");
+
+  auto children = scene.GetChildren(parent);
+
+  Check(children.size() == 3, "Child count remains unchanged");
+  Check(children[0] == third && children[1] == first && children[2] == second,
+        "Sibling ordering is updated correctly");
+
+  Check(scene.MoveEntityAfter(first, second),
+        "Move child after another sibling");
+
+  children = scene.GetChildren(parent);
+
+  Check(children[0] == third && children[1] == second && children[2] == first,
+        "Move-after produces the correct sibling order");
+
+  Check(scene.GetParent(first) == parent && scene.GetParent(second) == parent &&
+            scene.GetParent(third) == parent,
+        "Sibling reordering does not change parent relationships");
+}
+
+void TestCrossParentReordering() {
+  Aether::Scene scene;
+
+  const auto firstParent = scene.CreateEntity("FirstParent");
+  const auto secondParent = scene.CreateEntity("SecondParent");
+
+  const auto firstChild = scene.CreateEntity("FirstChild");
+  const auto secondChild = scene.CreateEntity("SecondChild");
+
+  scene.SetParent(firstChild, firstParent);
+  scene.SetParent(secondChild, secondParent);
+
+  Check(!scene.MoveEntityBefore(firstChild, secondChild),
+        "Reject reordering entities with different parents");
+
+  Check(scene.GetParent(firstChild) == firstParent &&
+            scene.GetParent(secondChild) == secondParent,
+        "Rejected reorder preserves parent relationships");
+}
+
 } // namespace
 
 int main() {
@@ -157,6 +239,9 @@ int main() {
   TestSelfParentingPrevention();
   TestCrossSceneParenting();
   TestRecursiveDestruction();
+  TestRootEntityReordering();
+  TestSiblingReordering();
+  TestCrossParentReordering();
 
   std::cout << "\n================================\n";
   std::cout << "Tests run: " << testsRun << '\n';
